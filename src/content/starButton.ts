@@ -119,6 +119,12 @@ function createStarButton(version: JiraUiVersion): StarButton {
   button.element.addEventListener('click', () => {
     void toggleStar();
   });
+  // Don't take focus on mouse press: Jira's global focus styles paint a blue
+  // outline ring around the focused element, which is visual noise right
+  // after a click. Keyboard (Tab) focus is unaffected and keeps its ring.
+  button.element.addEventListener('mousedown', (event) => {
+    event.preventDefault();
+  });
   if (version !== 'V1') {
     // The SVG button is an anchor without href; make it keyboard-operable.
     button.element.addEventListener('keydown', (event) => {
