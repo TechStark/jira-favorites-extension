@@ -41,9 +41,9 @@ Cross-context imports must go through `@shared/*` (aliased to `src/shared`) — 
 
 `@crxjs/vite-plugin`'s `ManifestFilePath<T>` is a conditional type that T is not inferred from at `content_scripts[].js` array-element positions. `manifest.config.ts` therefore passes the `ManifestPaths` union explicitly as `defineManifest`'s type argument. When you add a new manifest-referenced file path (icon, page, script), add it to that union too.
 
-### The `@crxjs/vite-plugin` patch is load-bearing
+### No patch for `@crxjs/vite-plugin` (on ^3.0.0)
 
-`patches/@crxjs__vite-plugin.patch` (wired via `patchedDependencies` in `pnpm-workspace.yaml`) changes the plugin's dev-mode service-worker HMR client to use `.replaceAll("__LIVE_RELOAD__", …)` instead of `.replace(…)`. Carried over from signals-notebook-extension; without it, dev live-reload is only partially wired. Keep it in sync when bumping the plugin — if the patch stops applying, regenerate it against the new version rather than dropping it.
+While on 2.7.1 this project carried a local patch (`patches/@crxjs__vite-plugin.patch`, wired via `patchedDependencies` in `pnpm-workspace.yaml`) making the dev-mode service-worker HMR client use `.replaceAll("__LIVE_RELOAD__", …)` instead of `.replace(…)`. The fix landed upstream in 3.0.0 (it now uses a global regex), so the patch was dropped with the upgrade. Don't re-add a patch unless downgrading below 3.0.0; if dev live-reload ever regresses, check the plugin's HMR client string replacements first.
 
 ### UI stack: React + antd, but only in `options/`
 

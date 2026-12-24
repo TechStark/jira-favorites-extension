@@ -18,15 +18,15 @@
   "dependencies": {
     "@ant-design/icons": "^6.3.2",
     "antd": "^6.5.3",
-    "hotkeys-js": "^3.13.10",
+    "hotkeys-js": "^4.1.5",
     "lodash.throttle": "^4.1.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-timeago": "^8.2.0"
   },
   "devDependencies": {
-    "@crxjs/vite-plugin": "^2.7.1",
-    "@types/chrome": "^0.2.2",
+    "@crxjs/vite-plugin": "^3.0.0",
+    "@types/chrome": "^0.3.10",
     "@types/lodash.throttle": "^4.1.9",
     "@types/node": "^26.1.2",
     "@types/react": "^19.2.18",
@@ -35,6 +35,6 @@
     "less": "^4.3.0",
     "typescript": "^7.0.2",
     "vite": "^8.2.0",
-    "vitest": "^4.1.10"
+    "vitest": "^5.1.2"
   }
 }
