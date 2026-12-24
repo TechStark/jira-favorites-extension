@@ -1,2 +1,12 @@
-/node_modules/
-/build/
+node_modules/
+dist/
+dist-ssr/
+.env
+.env.*
+*.local
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json
+*.zip
