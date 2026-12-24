@@ -79,25 +79,44 @@ export function findIssueToolbar(): JiraToolbar | null {
 
 /**
  * V3 (new Cloud work-item view): no header toolbar exists — the issue
- * actions live in the sidebar. Anchor the button next to the watch button
- * (always present on issues); fall back to the meatball ("More actions")
- * menu when watching is disabled.
+ * actions live in the sidebar. The watch button and the meatball ("More
+ * actions") menu sit side by side in a flex row; insert the star as a
+ * sibling of the watch button's wrapper inside that row so all three align
+ * on one line (inserting inside the wrapper stacks it above the button).
+ * Falls back to the meatball branch when watching is disabled.
  */
 function findV3Toolbar(): JiraToolbar | null {
   if (!document.querySelector(V3_SELECTORS.summaryHeading)) return null;
 
   const watchAnchor = document.querySelector(V3_SELECTORS.watchAnchor);
   if (watchAnchor?.parentElement) {
-    const parent = watchAnchor.parentElement;
-    return { version: 'V3', place: (button) => void parent.insertBefore(button, watchAnchor) };
+    const watchBranch = watchAnchor.parentElement;
+    const row = findFlexRow(watchBranch);
+    if (row) {
+      return { version: 'V3', place: (button) => void row.insertBefore(button, watchBranch) };
+    }
   }
 
   const meatball = document.querySelector(V3_SELECTORS.meatball);
   if (meatball?.parentElement) {
-    const parent = meatball.parentElement;
-    return { version: 'V3', place: (button) => void parent.insertBefore(button, meatball) };
+    const meatballBranch = meatball.parentElement;
+    const row = findFlexRow(meatballBranch);
+    if (row) {
+      return { version: 'V3', place: (button) => void row.insertBefore(button, meatballBranch) };
+    }
   }
 
+  return null;
+}
+
+/** Nearest flex/grid ancestor of `el` — the layout row holding the action buttons. */
+function findFlexRow(el: HTMLElement): HTMLElement | null {
+  let node: HTMLElement | null = el.parentElement;
+  while (node && node !== document.body) {
+    const { display } = getComputedStyle(node);
+    if (display === 'flex' || display === 'inline-flex' || display === 'grid') return node;
+    node = node.parentElement;
+  }
   return null;
 }
 

@@ -57,7 +57,7 @@ accordingly (`findIssueToolbar` / `extractIssueInfo`):
 |---|---|---|---|
 | V1 | Jira Server / Data Center (AUI) | `#opsbar-jira\.issue\.tools` toolbar | `#summary-val`, `#status-val` → `.jira-issue-status-lozenge` fallback, `#updated-val time` |
 | V2 | Classic Jira Cloud (2023–2024) | `#jira-issue-header-actions > div > div` | `issue.views.issue-base.foundation.summary.heading`, `#issue\.fields\.status-view\.status-button`, `updated-date.ui.read.meta-date` |
-| V3 | New Jira Cloud "work item" view (2025+, `/jira/browse/` URLs) | Sidebar action row: inserted before the watch button (`issue.watchers.action-button.tooltip--container`), falling back to the meatball menu | `work.item.summary.heading`, sidebar-scoped `status-lozenge` text, `updated-date.ui.read.meta-date` |
+| V3 | New Jira Cloud "work item" view (2025+, `/jira/browse/` URLs) | Sidebar action row: inserted as a sibling of the watch button's wrapper inside its flex row (row located via the nearest flex/grid ancestor of `issue.watchers.action-button.tooltip--container`'s parent), falling back to the meatball menu branch | `work.item.summary.heading`, sidebar-scoped `status-lozenge` text, `updated-date.ui.read.meta-date` |
 
 Button rendering follows suit: V1 uses the AUI markup (Server pages ship the
 AUI icon CSS); V2/V3 use a self-contained inline-SVG button, because the AUI
