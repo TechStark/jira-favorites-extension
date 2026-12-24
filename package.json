@@ -1,6 +1,6 @@
 {
   "name": "jira-favorites-extension",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "description": "Add Jira issues to favorites and sync among your devices.",
   "author": "Wilson",
   "license": "UNLICENSED",
