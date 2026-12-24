@@ -11,7 +11,7 @@ documented below.
 | Directory | Runs in | Responsibility |
 |---|---|---|
 | `src/background` | Service worker | Orchestration only: opens the favorites list (options page) when the toolbar action is clicked. No feature/business logic. |
-| `src/content` | Isolated world, statically registered against `*://*/browse/*` | Injects the star button into the Jira issue toolbar; survives SPA re-renders via a throttled MutationObserver. |
+| `src/content` | Isolated world, statically registered against `*://*/browse/*` and `*://*/*/browse/*` | Injects the star button into the Jira issue toolbar (or, on the new Cloud UI, the sidebar action row); survives SPA re-renders via a throttled MutationObserver. Handles three Jira UI generations (see below). |
 | `src/options` | Extension options page (own document, React + antd) | The favorites list: per-site issue tables, refresh-from-API, site URL editing, per-issue notes. |
 | `src/shared` | n/a (imported by all contexts) | Typed `chrome.storage.sync` wrapper, favorites/star service, Jira REST API client, shared types. |
 
@@ -32,10 +32,11 @@ Jira is the opposite case, and that difference drives the design here:
    (`jira.mycompany.com`, `foo.atlassian.net`, …). No host list can be known
    ahead of time, and a per-host grant flow would break the core behavior of
    starring an issue on first visit.
-2. The match `*://*/browse/*` narrows injection to URLs that look like Jira
-   issue views, and the content script additionally checks for Jira's
-   `application-name` meta tag (`src/content/jira.ts` → `isJiraPage`) and
-   exits on non-Jira pages.
+2. Two match patterns cover both URL schemes: the classic `/browse/<KEY>`
+   (all instances, including Jira Server) and the new Cloud work-item
+   `/jira/browse/<KEY>` scheme. The content script additionally checks for
+   Jira's `application-name` meta tag (`src/content/jira.ts` → `isJiraPage`)
+   and exits on non-Jira pages.
 3. Tradeoff: the extension requests access to all sites at install time. This
    is accepted deliberately — it matches the published extension's existing
    behavior and review history. If broad host permissions ever become a
@@ -46,6 +47,24 @@ Jira is the opposite case, and that difference drives the design here:
 Keep this decision documented when touching manifest permissions — don't
 add a second, narrower static match without also removing the `isJiraPage`
 guard's rationale.
+
+## Jira UI generations
+
+`src/content/jira.ts` detects three generations and adapts selectors
+accordingly (`findIssueToolbar` / `extractIssueInfo`):
+
+| Version | UI | Star button placement | Scraped fields |
+|---|---|---|---|
+| V1 | Jira Server / Data Center (AUI) | `#opsbar-jira\.issue\.tools` toolbar | `#summary-val`, `#status-val` → `.jira-issue-status-lozenge` fallback, `#updated-val time` |
+| V2 | Classic Jira Cloud (2023–2024) | `#jira-issue-header-actions > div > div` | `issue.views.issue-base.foundation.summary.heading`, `#issue\.fields\.status-view\.status-button`, `updated-date.ui.read.meta-date` |
+| V3 | New Jira Cloud "work item" view (2025+, `/jira/browse/` URLs) | Sidebar action row: inserted before the watch button (`issue.watchers.action-button.tooltip--container`), falling back to the meatball menu | `work.item.summary.heading`, sidebar-scoped `status-lozenge` text, `updated-date.ui.read.meta-date` |
+
+Button rendering follows suit: V1 uses the AUI markup (Server pages ship the
+AUI icon CSS); V2/V3 use a self-contained inline-SVG button, because the AUI
+icon classes render nothing on Cloud. When Jira ships another DOM revision,
+add a generation here rather than widening existing selectors — inspect the
+live DOM first (`data-testid` attributes are the stable anchors; hashed class
+names are not) and keep each generation's selectors isolated.
 
 ## Storage format (frozen for backward compatibility)
 
@@ -66,15 +85,16 @@ migration, not just a code edit.
 
 ## Surviving Jira's SPA re-renders
 
-Jira (both Cloud and Server) re-renders the issue view on client-side
+Jira (all three UI generations) re-renders the issue view on client-side
 navigation. `src/content/starButton.ts` is therefore idempotent
 (check-before-create) and re-checked through a throttled MutationObserver that
 fires on URL change or when the previously injected button gets detached.
 
 Unlike signals-notebook-extension — which mounts its UI into an isolated
 Shadow DOM host on `document.documentElement` — the star button must live
-inside Jira's own toolbar DOM to look native, so it uses the page's AUI button
-classes and is never wrapped in a shadow root.
+inside Jira's own toolbar/sidebar DOM to look native, so it is injected into
+the page DOM (never wrapped in a shadow root) and styled per generation: AUI
+classes on Server (V1), inline styles + SVG on Cloud (V2/V3).
 
 ## UI stack
 

@@ -18,6 +18,11 @@ import {
  * here is idempotent (check-before-create) and re-checked through a
  * throttled MutationObserver — the same resilience pattern as
  * signals-notebook-extension's content scripts.
+ *
+ * Button rendering differs by Jira generation: V1 (Server) pages ship the
+ * AUI icon CSS the original button markup relies on, while the Cloud UIs
+ * (V2/V3) don't — there the button is a self-contained inline-SVG icon so
+ * it stays visible without depending on page styles.
  */
 
 const TOOLBAR_RECHECK_THROTTLE_MS = 200;
@@ -26,40 +31,109 @@ const STARRED_COLOR = 'orange';
 
 const starService = createStarService(window.location.origin);
 
+/** A rendered star button; `setState` reflects the favorited state. */
+interface StarButton {
+  element: HTMLElement;
+  setState(starred: boolean): void;
+}
+
 let lastUrl = window.location.href;
 let isStarred = false;
-let starButton: HTMLElement | null = null;
+let starButton: StarButton | null = null;
 let uiVersion: JiraUiVersion | null = null;
 
-function createStarButton(): HTMLElement {
-  const button = document.createElement('a');
-  button.className = 'jira-star aui-button toolbar-trigger';
+/** Original AUI-markup button for Jira Server (V1), where AUI CSS exists. */
+function createAuiStarButton(): StarButton {
+  const element = document.createElement('a');
+  element.className = 'jira-star aui-button toolbar-trigger';
   const icon = document.createElement('span');
   icon.className = 'icon aui-icon aui-icon-small aui-iconfont-unstar';
-  button.appendChild(icon);
-  button.addEventListener('click', () => {
+  element.appendChild(icon);
+
+  return {
+    element,
+    setState(starred: boolean) {
+      element.title = starred ? 'Remove from favorites' : 'Add to favorites';
+      icon.style.color = starred ? STARRED_COLOR : '';
+      icon.classList.toggle('aui-iconfont-star', starred);
+      icon.classList.toggle('aui-iconfont-unstar', !starred);
+    },
+  };
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+// 24x24 five-point star outline (Lucide "star" path).
+const STAR_PATH_POINTS = '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2';
+
+/**
+ * Self-contained SVG button for the Cloud UIs (V2/V3). All styling is inline
+ * (style attributes + SVG presentation attributes) so it renders correctly
+ * regardless of the page's stylesheets.
+ */
+function createSvgStarButton(): StarButton {
+  const element = document.createElement('a');
+  element.className = 'jira-star';
+  element.setAttribute('role', 'button');
+  element.tabIndex = 0;
+  element.style.cssText =
+    'display:inline-flex;align-items:center;justify-content:center;' +
+    'width:32px;height:32px;border-radius:16px;cursor:pointer;' +
+    'color:#44546A;text-decoration:none;flex-shrink:0;';
+
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  svg.setAttribute('aria-hidden', 'true');
+  const polygon = document.createElementNS(SVG_NS, 'polygon');
+  polygon.setAttribute('points', STAR_PATH_POINTS);
+  svg.appendChild(polygon);
+  element.appendChild(svg);
+
+  element.addEventListener('mouseenter', () => {
+    element.style.backgroundColor = 'rgba(9, 30, 66, 0.08)';
+  });
+  element.addEventListener('mouseleave', () => {
+    element.style.backgroundColor = '';
+  });
+
+  return {
+    element,
+    setState(starred: boolean) {
+      element.title = starred ? 'Remove from favorites' : 'Add to favorites';
+      if (starred) {
+        polygon.setAttribute('fill', STARRED_COLOR);
+        polygon.setAttribute('stroke', STARRED_COLOR);
+        polygon.setAttribute('stroke-width', '1.5');
+      } else {
+        polygon.setAttribute('fill', 'none');
+        polygon.setAttribute('stroke', 'currentColor');
+        polygon.setAttribute('stroke-width', '2');
+      }
+    },
+  };
+}
+
+function createStarButton(version: JiraUiVersion): StarButton {
+  const button = version === 'V1' ? createAuiStarButton() : createSvgStarButton();
+  button.element.addEventListener('click', () => {
     void toggleStar();
   });
+  if (version !== 'V1') {
+    // The SVG button is an anchor without href; make it keyboard-operable.
+    button.element.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        void toggleStar();
+      }
+    });
+  }
   return button;
 }
 
-function updateButtonState(favorite?: FavoriteIssue): void {
+function applyStarState(favorite?: FavoriteIssue): void {
   isStarred = (!!favorite && favorite.key === getIssueKey()) || false;
-
-  const icon = starButton?.querySelector<HTMLElement>('.aui-icon');
-  if (!starButton || !icon) return;
-
-  if (isStarred) {
-    starButton.title = 'Remove from favorites';
-    icon.style.color = STARRED_COLOR;
-    icon.classList.add('aui-iconfont-star');
-    icon.classList.remove('aui-iconfont-unstar');
-  } else {
-    starButton.title = 'Add to favorites';
-    icon.style.color = '';
-    icon.classList.add('aui-iconfont-unstar');
-    icon.classList.remove('aui-iconfont-star');
-  }
+  starButton?.setState(isStarred);
 }
 
 function initStarButton(): void {
@@ -70,11 +144,11 @@ function initStarButton(): void {
   if (!toolbar) return; // unsupported Jira version/page layout
   uiVersion = toolbar.version;
 
-  if (!(starButton && starButton.isConnected)) {
-    starButton = createStarButton();
-    toolbar.container.appendChild(starButton);
+  if (!(starButton && starButton.element.isConnected)) {
+    starButton = createStarButton(toolbar.version);
+    toolbar.place(starButton.element);
   }
-  void starService.getStar(issueKey).then(updateButtonState);
+  void starService.getStar(issueKey).then(applyStarState);
 }
 
 async function toggleStar(): Promise<void> {
@@ -82,7 +156,7 @@ async function toggleStar(): Promise<void> {
   if (!issueKey || !uiVersion) return;
 
   if (isStarred) {
-    void starService.removeStar(issueKey).then(() => updateButtonState(undefined));
+    void starService.removeStar(issueKey).then(() => applyStarState(undefined));
     return;
   }
 
@@ -93,7 +167,7 @@ async function toggleStar(): Promise<void> {
   };
   try {
     await starService.addStar(issueKey, favorite);
-    updateButtonState(favorite);
+    applyStarState(favorite);
     // Refresh title/status/assignee etc. from the Jira REST API.
     await starService.updateIssueInfo(issueKey);
   } catch (error) {
@@ -111,7 +185,7 @@ function monitorPageChange(): void {
     if (newUrl !== lastUrl) {
       lastUrl = newUrl;
       initStarButton();
-    } else if (!starButton || !starButton.isConnected) {
+    } else if (!starButton || !starButton.element.isConnected) {
       initStarButton();
     }
   }, TOOLBAR_RECHECK_THROTTLE_MS);

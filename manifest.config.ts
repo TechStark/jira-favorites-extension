@@ -46,12 +46,13 @@ export default defineManifest<ManifestPaths>({
   // chrome.scripting.registerContentScripts()), Jira instances live on
   // arbitrary user-controlled domains that are only identifiable at runtime —
   // the content script checks for Jira's `application-name` meta tag and
-  // exits on non-Jira pages. A single broad static match keeps the
-  // "star on any Jira instance" behavior without a per-host grant flow.
-  // See docs/architecture.md.
+  // exits on non-Jira pages. Broad static matches keep the "star on any Jira
+  // instance" behavior without a per-host grant flow. Two patterns cover
+  // both URL schemes: the classic `/browse/<KEY>` (and Jira Server) plus the
+  // new Cloud `/jira/browse/<KEY>` work-item URLs. See docs/architecture.md.
   content_scripts: [
     {
-      matches: ['*://*/browse/*'],
+      matches: ['*://*/browse/*', '*://*/*/browse/*'],
       match_about_blank: true,
       all_frames: true,
       run_at: 'document_idle',
